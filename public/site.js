@@ -1,4 +1,5 @@
 import { MAST, scene } from './art.js';
+import { openBook, closeBook } from './book.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -10,65 +11,130 @@ const when = d => { const [y, m] = d.split('-'); return `${MONTHS[m - 1]} ${y}`;
 const norm = s => String(s).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه')
   .replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660);
 
-let issues = [], theme = '';
+let issues = [], theme = '', all = false, active = 0;
 
-const cover = i => `<span class="cover ${i.cover ? '' : 'gen'}">${i.cover ? `<img src="${esc(i.cover)}" alt="غلاف ${esc(i.title)}">`
+const src = u => PREVIEW?.files[u] || u;
+const pageUrl = (i, n, small) => PREVIEW ? src(`/pages/${i.number}/${n}.webp`) : `/pages/${i.number}/${small ? 't/' : ''}${n}.webp`;
+const cover = i => `<span class="cover ${i.cover ? '' : 'gen'}">${i.cover ? `<img src="${esc(src(i.cover))}" alt="غلاف ${esc(i.title)}" draggable="false">`
   : `${scene(i.number)}${MAST}<i>${esc(i.headline)}</i><span><span>${esc(i.title)}</span><span>${when(i.date)}</span></span>`}</span>`;
-// ملفات هذا الموقع تُفتح في القارئ المدمج، والروابط الخارجية في صفحة مستقلة
-const readUrl = i => i.pdf.startsWith('/files/') ? `/reader?issue=${i.number}` : i.pdf;
+// يُفتح في القارئ كل عدد له صفحات جاهزة أو ملف PDF على هذا الموقع؛ وما عداه يُفتح رابطه الخارجي
+const readable = i => i.sheets > 0 || i.pdf.startsWith('/files/');
+const at = (i, page) => +page + (i.shift || 0);
+const readHref = (i, page) => readable(i) ? `#read-${i.number}-${page ? at(i, page) : 1}` : i.pdf || `#issue-${i.number}`;
+const readLink = (i, text, cls) => readable(i) || i.pdf ? `<a class="${cls}" href="${esc(readHref(i))}" ${readable(i) ? '' : 'target="_blank" rel="noopener"'}>${text}</a>` : '';
+const span = i => i.pages ? `${i.pages} صفحة بالعربية والإنجليزية` : '';
 
-const topic = (i, [, text, page]) => page && i.pdf.startsWith('/files/') ? `<a href="/reader?issue=${i.number}&page=${+page}">${esc(text)}<bdi>ص ${+page}</bdi></a>` : esc(text);
+/* الواجهة: أغلفة الأعداد في عرض دائري، يُفتح المتوسط منها بالنقر */
+function drawFlow() {
+  $('flow').innerHTML = issues.map((i, n) => `<a href="${esc(readHref(i))}" data-n="${n}" draggable="false">${cover(i)}</a>`).join('');
+  $('dots').innerHTML = issues.map((i, n) => `<button type="button" data-n="${n}" aria-label="${esc(i.title)}">${i.number}</button>`).join('');
+  $('flow').onclick = e => {
+    const a = e.target.closest('a'); if (!a) return;
+    if (swiped || +a.dataset.n !== active) { e.preventDefault(); if (!swiped) focusIssue(+a.dataset.n); }
+  };
+  $('dots').onclick = e => { const b = e.target.closest('button'); if (b) focusIssue(+b.dataset.n); };
+  $('newer').onclick = () => focusIssue(active - 1); $('older').onclick = () => focusIssue(active + 1);
+  let x0 = null, swiped = false;
+  $('flow').onpointerdown = e => { x0 = e.clientX; swiped = false; };
+  addEventListener('pointerup', e => { if (x0 === null) return; const d = e.clientX - x0; x0 = null; if (Math.abs(d) > 40) { swiped = true; focusIssue(active + (d > 0 ? 1 : -1)); } });
+  addEventListener('pointercancel', () => { x0 = null; });
+  focusIssue(0);
+}
+function focusIssue(n) {
+  const N = issues.length, round = N > 2; // العرض دائري: بعد أقدم عدد يعود إلى الأحدث
+  n = round ? (n + N) % N : Math.max(0, Math.min(N - 1, n));
+  active = n; const i = issues[n];
+  for (const a of $('flow').children) {
+    let d = a.dataset.n - n; if (round) d = ((d + N + (N >> 1)) % N) - (N >> 1);
+    const s = Math.sign(d), k = Math.abs(d); // الأقدم إلى اليسار
+    a.style.transform = `translateX(${-(s * 46 + (d - s) * 26)}%) translateZ(${-k * 130 - (k ? 60 : 0)}px) rotateY(${s * 38}deg)`;
+    a.style.zIndex = 20 - k; a.style.opacity = k > 2 ? 0 : 1; a.style.pointerEvents = k > 2 ? 'none' : ''; a.tabIndex = k ? -1 : 0;
+    a.setAttribute('aria-label', k ? issues[a.dataset.n].title : `اقرأ ${i.title}`);
+  }
+  for (const b of $('dots').children) b.setAttribute('aria-pressed', +b.dataset.n === n);
+  $('newer').disabled = !round && n === 0; $('older').disabled = !round && n === N - 1;
+  $('glow').style.backgroundImage = i.cover ? `url("${src(i.cover)}")` : '';
+  $('lead').innerHTML = `<p class="meta">${esc(i.title)}، ${when(i.date)}</p><h2>${esc(i.headline || i.title)}</h2>
+    <div class="acts">${readLink(i, 'اقرأ العدد', 'btn gold')}<a class="btn line" href="#issue-${i.number}">محتويات العدد</a></div>`;
+}
 
-function draw() {
-  const words = norm($('q').value).split(/\s+/).filter(Boolean), active = theme || words.length;
-  const rows = issues.map(i => {
-    const own = norm(`${i.title} ${when(i.date)} ${i.headline}`);
-    const topics = i.topics.filter(([t, x]) => (!theme || t === theme) && words.every(w => norm(t + ' ' + x).includes(w)));
-    return { i, topics, hit: !active || topics.length || (!theme && words.every(w => own.includes(w))) };
-  }).filter(r => r.hit);
-  $('shelf').innerHTML = rows.map(({ i, topics }) => `<li><a href="#issue-${i.number}">${cover(i)}<h3>${esc(i.title)}</h3><small>${when(i.date)}</small>
-    ${active && topics.length ? `<ul class="found">${topics.map(t => `<li><mark>${esc(t[1])}</mark></li>`).join('')}</ul>` : ''}</a></li>`).join('');
-  $('empty').hidden = rows.length > 0;
-  $('empty').textContent = issues.length ? 'لا توجد نتائج. جرّب كلمة أخرى أو اختر «كل الموضوعات».' : 'لم يُنشر أي عدد بعد.';
+const storyLink = (i, t, body, cls = '') => `<a class="${cls}" href="${esc(readHref(i, t[2]))}">${body}</a>`;
+function drawStories() {
+  const list = issues.flatMap(i => i.topics.filter(t => t[3]).map(t => ({ i, t }))).slice(0, 8);
+  $('stories').hidden = !list.length;
+  $('mosaic').innerHTML = list.map(({ i, t }) => storyLink(i, t, `<img src="${esc(src(t[3]))}" alt="" loading="lazy"><span><small>${esc(t[0])}</small><b>${esc(t[1])}</b><small>${esc(i.title)}، ص ${+t[2]}</small></span>`)).join('');
+}
+function drawShelf() {
+  $('shelf').innerHTML = issues.map(i => `<li><a href="#issue-${i.number}">${cover(i)}<h3>${esc(i.title)}</h3><small>${when(i.date)}</small></a></li>`).join('');
+}
+
+function drawRows() {
+  const words = norm($('q').value).split(/\s+/).filter(Boolean);
+  const list = issues.flatMap(i => i.topics.filter(([t, x]) => (!theme || t === theme) && words.every(w => norm(`${t} ${x} ${i.title} ${when(i.date)}`).includes(w))).map(t => ({ i, t })));
+  const cut = !all && !theme && !words.length ? 10 : list.length;
+  $('rows').innerHTML = list.slice(0, cut).map(({ i, t }) => {
+    const p = t[2] && at(i, t[2]), sheet = p && (p >> 1) + 1;
+    return `<li>${storyLink(i, t, `<span class="th">${i.sheets && p ? `<img src="${esc(pageUrl(i, sheet, true))}" alt="" loading="lazy">` : ''}</span><span><small>${esc(t[0])}</small><b>${esc(t[1])}</b><small>${esc(i.title)}${t[2] ? `، ص ${+t[2]}` : ''}</small></span>`)}</li>`;
+  }).join('');
+  $('empty').hidden = list.length > 0; $('more').hidden = cut >= list.length;
+  $('tally').textContent = `${list.length} موضوعًا${theme ? ` في «${theme}»` : ''}، يفتح كل منها على صفحته في العدد.`;
   for (const b of $('chips').children) b.setAttribute('aria-pressed', b.dataset.t === theme);
 }
 
 function showIssue(i) {
-  const at = issues.indexOf(i), newer = issues[at - 1], older = issues[at + 1];
-  const local = i.pdf.startsWith('/files/');
-  $('issue').innerHTML = `<div class="wrap"><a class="back" href="#archive">كل الأعداد</a>${cover(i)}<div>
-    <p class="meta">${esc(i.title)}، ${when(i.date)}${i.pages ? `، ${i.pages} صفحة بالعربية والإنجليزية` : ''}</p><h1>${esc(i.headline || i.title)}</h1>
-    <div class="acts">${i.pdf ? `<a class="btn" href="${esc(readUrl(i))}" ${local ? '' : 'target="_blank" rel="noopener"'}>تصفّح العدد</a>${local ? `<a class="btn line" href="${esc(i.pdf)}" download>تنزيل PDF</a>` : ''}`
-      : '<p class="note">لم تُرفع النسخة الإلكترونية من هذا العدد بعد.</p>'}</div>
-    ${i.cover ? '' : '<p class="hint" style="margin-bottom:24px">الغلاف المعروض تصميم مؤقت، وليس غلاف العدد المطبوع.</p>'}
-    ${i.topics.length ? `<h2 style="font-size:24px">${i.topics.some(t => t[2]) ? 'محتويات العدد' : 'من موضوعات العدد'}</h2><dl class="topics">${i.topics.map(t => `<dt>${esc(t[0])}</dt><dd>${topic(i, t)}</dd>`).join('')}</dl>` : ''}</div>
-    <nav class="turn" aria-label="التنقل بين الأعداد"><span>${older ? `<a href="#issue-${older.number}">السابق: ${esc(older.title)}</a>` : ''}</span><span>${newer ? `<a href="#issue-${newer.number}">التالي: ${esc(newer.title)}</a>` : ''}</span></nav></div>`;
+  const n = issues.indexOf(i), newer = issues[n - 1], older = issues[n + 1], numbered = i.topics.some(t => t[2]);
+  const strip = i.sheets ? Array.from({ length: i.sheets }, (_, k) => { const s = k + 1, p = s === 1 ? 1 : 2 * s - 2; return `<a href="#read-${i.number}-${p}"><img src="${esc(pageUrl(i, s, true))}" alt="${s === 1 ? 'الغلاف' : `الصفحتان ${p} و${p + 1} من الملف`}" loading="lazy" height="210"></a>`; }).join('') : '';
+  $('issue').innerHTML = `<div class="top"><div class="glow" style="${i.cover ? `background-image:url(&quot;${esc(src(i.cover))}&quot;)` : ''}"></div><div class="wrap">
+    <a class="back" href="#archive">كل الأعداد</a>
+    <a class="front" href="${esc(readHref(i))}" aria-label="اقرأ ${esc(i.title)}">${cover(i)}</a>
+    <div><p class="meta">${[i.title, when(i.date), span(i)].filter(Boolean).map(esc).join('، ')}</p><h1>${esc(i.headline || i.title)}</h1>
+      <div class="acts">${readLink(i, 'اقرأ العدد', 'btn gold')}${i.pdf ? `<a class="btn line" href="${esc(i.pdf)}" ${i.pdf.startsWith('/') ? 'download' : 'target="_blank" rel="noopener"'}>تنزيل PDF</a>` : ''}${i.pdf || i.sheets ? '' : '<p class="note">لم تُرفع النسخة الإلكترونية من هذا العدد بعد.</p>'}</div>
+      ${i.cover ? '' : '<p>الغلاف المعروض تصميم مؤقت، وليس غلاف العدد المطبوع.</p>'}</div></div></div>
+    ${strip ? `<div class="strip" tabindex="0" role="group" aria-label="صفحات العدد">${strip}</div>` : ''}
+    <div class="band"><div class="wrap">${i.topics.length ? `<h2>${numbered ? 'المحتويات' : 'من موضوعات العدد'}</h2>
+      <ul class="contents">${i.topics.map(t => `<li>${t[2] ? storyLink(i, t, `<i>${String(+t[2]).padStart(2, '0')}</i><small>${esc(t[0])}</small><b>${esc(t[1])}</b>`) : `<small>${esc(t[0])}</small><b>${esc(t[1])}</b>`}</li>`).join('')}</ul>` : ''}
+    <nav class="turn" aria-label="التنقل بين الأعداد"><span>${newer ? `<a href="#issue-${newer.number}">الأحدث: ${esc(newer.title)}</a>` : ''}</span><span>${older ? `<a href="#issue-${older.number}">الأقدم: ${esc(older.title)}</a>` : ''}</span></nav></div></div>`;
 }
 
+let shown = null, inBook = null;
 function route() {
-  const m = /^#issue-(\d+)$/.exec(location.hash), i = m && issues.find(x => x.number === +m[1]);
+  const read = /^#read-(\d+)(?:-(\d+))?$/.exec(location.hash), m = read || /^#issue-(\d+)$/.exec(location.hash), i = m && issues.find(x => x.number === +m[1]);
+  if (read && i && readable(i)) {
+    const from = shown !== null; // هل جاء القارئ من صفحة في الموقع أم من رابط مباشر
+    inBook = i.number;
+    openBook(i, +read[2] || 1, { url: (n, small) => pageUrl(i, n, small),
+      onPage: p => history.replaceState(history.state, '', `#read-${i.number}-${p}`),
+      onExit: () => { if (from) history.back(); else location.hash = `issue-${i.number}`; } });
+    document.title = `${i.title} | مجلة آفاق`;
+    if (shown === null) paintPage(i); // فُتح الرابط مباشرة على القارئ
+    return;
+  }
+  const back = inBook !== null; closeBook(); inBook = null;
+  if (back && (shown || 0) === (i?.number || 0)) return; // عودة من القارئ إلى المكان نفسه
+  paintPage(i);
+  if (!i && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+}
+function paintPage(i) {
+  shown = i ? i.number : 0;
   $('home').hidden = !!i; $('issue').hidden = !i;
   document.title = i ? `${i.title} | مجلة آفاق` : 'مجلة آفاق';
-  if (i) { showIssue(i); scrollTo({ top: 0, behavior: 'instant' }); $('issue').focus({ preventScroll: true }); }
-  else if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+  if (i) { showIssue(i); scrollTo({ top: 0, behavior: 'instant' }); if (!inBook) $('issue').focus({ preventScroll: true }); }
 }
 
 async function start() {
-  $('sky').outerHTML = scene(1, 1440, 640);
   try {
-    if (PREVIEW) issues = PREVIEW.filter(i => i.published).sort((a, b) => b.number - a.number);
+    if (PREVIEW) issues = PREVIEW.issues;
     else { const r = await fetch('/api/issues'); if (!r.ok) throw 0; issues = await r.json(); }
-  } catch { $('empty').hidden = false; $('empty').textContent = 'تعذّر تحميل الأعداد. حدّث الصفحة وأعد المحاولة.'; $('latest').hidden = true; return; }
-  const last = issues[0];
-  if (last) {
-    $('latest').innerHTML = cover(last); $('latest').href = `#issue-${last.number}`;
-    $('latest').setAttribute('aria-label', `أحدث عدد: ${last.title}`); if (last.pdf) { $('latest-link').href = `#issue-${last.number}`; $('latest-link').textContent = `تصفّح ${last.title}`; }
-  } else $('latest').hidden = true;
+    if (!issues.length) throw 1;
+  } catch (e) {
+    for (const id of ['top', 'stories', 'archive', 'index']) $(id).hidden = true;
+    $('failed').hidden = false; $('failed').textContent = e === 1 ? 'لم يُنشر أي عدد بعد.' : 'تعذّر تحميل الأعداد. حدّث الصفحة وأعد المحاولة.'; return;
+  }
   const themes = [...new Set(issues.flatMap(i => i.topics.map(t => t[0])))];
   $('chips').innerHTML = ['', ...themes].map(t => `<button type="button" data-t="${esc(t)}">${esc(t || 'كل الموضوعات')}</button>`).join('');
-  $('chips').onclick = e => { const b = e.target.closest('button'); if (b) { theme = b.dataset.t; draw(); } };
-  $('q').oninput = draw;
-  draw(); route();
+  $('chips').onclick = e => { const b = e.target.closest('button'); if (b) { theme = b.dataset.t; drawRows(); } };
+  $('q').oninput = drawRows; $('more').onclick = () => { all = true; drawRows(); };
+  drawFlow(); drawStories(); drawShelf(); drawRows(); route();
   addEventListener('hashchange', route);
 }
 

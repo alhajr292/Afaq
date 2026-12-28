@@ -24,7 +24,7 @@ function form(over = {}, files = []) {
 
 test('المسودات لا تظهر للقراء', async t => {
   const { call } = await boot(t);
-  assert.deepEqual((await (await call('/api/issues')).json()).map(i => i.number), [5, 4, 2, 1]);
+  assert.deepEqual((await (await call('/api/issues')).json()).map(i => i.number), [5, 4, 3, 2, 1]);
 });
 test('المساهمة تصل إلى لوحة التحرير بمرفقها، وتُحذف مع ملفها', async t => {
   const { call, login, storage } = await boot(t);
@@ -70,4 +70,23 @@ test('الحماية: كلمة مرور خاطئة وترويسة ناقصة و�
 test('اللوحة معطّلة دون كلمة مرور', async t => {
   const { call } = await boot(t, '');
   assert.equal((await call('/api/admin/login', { method: 'POST', body: '{"password":""}' })).status, 503);
+});
+test('كل موضوع في الأعداد المرفقة يفتح على ورقة موجودة، وصورته موجودة', async t => {
+  const { call } = await boot(t);
+  for (const i of await (await call('/api/issues')).json()) {
+    assert.equal(i.pages, 2 * i.sheets - 2);
+    for (const n of [1, i.sheets]) { assert.equal((await call(`/pages/${i.number}/${n}.webp`)).status, 200); assert.equal((await call(`/pages/${i.number}/t/${n}.webp`)).status, 200); }
+    for (const x of i.topics) { assert.ok(x[2] + i.shift <= i.pages / 2); if (x[3]) assert.equal((await call(x[3])).status, 200); }
+  }
+});
+test('استبدال ملف العدد يوقف صور صفحاته القديمة، وصورة القصة تُحفظ مع موضوعها', async t => {
+  const { call, login } = await boot(t); await login();
+  await call('/api/admin/issues/3/pdf', { method: 'PUT', body: '%PDF-1234567890' });
+  const { url } = await (await call('/api/admin/issues/3/photo', { method: 'PUT', body: Buffer.from('ffd8ffe000104a464946000101000001', 'hex') })).json();
+  const get = async () => (await (await call('/api/issues')).json()).find(i => i.number === 3), i = await get();
+  assert.equal(i.sheets, 0);
+  await call('/api/admin/issues/3', { method: 'PUT', body: JSON.stringify({ ...i, topics: [['آراء', 'مقال', 6, url], ['آراء', 'آخر', 8, 'https://x.y/z.jpg']] }) });
+  const after = await get();
+  assert.deepEqual(after.topics, [['آراء', 'مقال', 6, url], ['آراء', 'آخر', 8]]); assert.equal(after.shift, 2);
+  assert.equal((await call(url)).status, 200);
 });

@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MB = 1024 * 1024;
-const LIMITS = { files: 5, contribution: 25 * MB, pdf: 250 * MB, cover: 8 * MB, json: 256 * 1024 };
+const LIMITS = { files: 5, contribution: 25 * MB, pdf: 250 * MB, cover: 8 * MB, photo: 8 * MB, json: 256 * 1024 };
 const STATUSES = ['جديدة', 'قيد المراجعة', 'مقبولة', 'معتذر عنها', 'منشورة'];
 const TYPES = ['مقال رأي', 'دراسة أو بحث', 'موهبة جامعية', 'ابتكار أو مشروع', 'قصة من مجتمع الجامعة', 'صور', 'رسالة أو فكرة'];
 const RELATIONS = ['طالب أو طالبة', 'خريج أو خريجة', 'أكاديمي أو باحث', 'موظف', 'قارئ من المجتمع'];
@@ -43,17 +43,22 @@ export function createApp({ storage = process.env.STORAGE_DIR || path.join(ROOT,
   const db = new DatabaseSync(path.join(storage, 'afaq.db'));
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS issues(number INTEGER PRIMARY KEY, title TEXT, date TEXT, published INTEGER,
-      pages INTEGER, headline TEXT, pdf TEXT, cover TEXT, topics TEXT);
+      pages INTEGER, headline TEXT, pdf TEXT, cover TEXT, topics TEXT, shift INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS contributions(id INTEGER PRIMARY KEY, ref TEXT UNIQUE, created TEXT, status TEXT, note TEXT DEFAULT '',
       type TEXT, title TEXT, body TEXT, name TEXT, relation TEXT, branch TEXT, email TEXT, phone TEXT, bio TEXT, ai TEXT);
     CREATE TABLE IF NOT EXISTS files(id INTEGER PRIMARY KEY, contribution INTEGER REFERENCES contributions(id) ON DELETE CASCADE,
       name TEXT, stored TEXT, size INTEGER);`);
+  if (!db.prepare('PRAGMA table_info(issues)').all().some(c => c.name === 'shift')) db.exec('ALTER TABLE issues ADD COLUMN shift INTEGER DEFAULT 0');
+  const seed = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/issues.json'), 'utf8'));
   if (!db.prepare('SELECT 1 FROM issues LIMIT 1').get()) {
-    const add = db.prepare('INSERT INTO issues VALUES(?,?,?,?,?,?,?,?,?)');
-    for (const i of JSON.parse(fs.readFileSync(path.join(ROOT, 'data/issues.json'), 'utf8')))
-      add.run(i.number, i.title, i.date, +i.published, i.pages, i.headline, i.pdf, i.cover || '', JSON.stringify(i.topics));
+    const add = db.prepare('INSERT INTO issues VALUES(?,?,?,?,?,?,?,?,?,?)');
+    for (const i of seed) add.run(i.number, i.title, i.date, +i.published, i.pages, i.headline, i.pdf, i.cover || '', JSON.stringify(i.topics), i.shift || 0);
   }
-  const toIssue = r => r && { ...r, published: !!r.published, topics: JSON.parse(r.topics) };
+  // صور الصفحات الجاهزة في data/pages تُستخدم ما دام ملف العدد هو الذي استُخرجت منه؛ وإذا استُبدل من اللوحة قُرئ ملف PDF الجديد مباشرة.
+  const ready = new Map(seed.flatMap(i => {
+    try { return [[i.number, { pdf: i.pdf, count: fs.readdirSync(path.join(ROOT, 'data/pages', String(i.number))).filter(f => /^\d+\.webp$/.test(f)).length }]]; } catch { return []; }
+  }));
+  const toIssue = r => r && { ...r, published: !!r.published, topics: JSON.parse(r.topics), sheets: ready.get(r.number)?.pdf === r.pdf ? ready.get(r.number).count : 0 };
 
   const sessions = new Map(), hits = new Map();
   const digest = s => crypto.createHash('sha256').update(s).digest();
@@ -166,8 +171,8 @@ export function createApp({ storage = process.env.STORAGE_DIR || path.join(ROOT,
     if (pdf && !/^https:\/\//.test(pdf) && !pdf.startsWith('/files/')) fail(422, 'رابط الملف يجب أن يبدأ بـ https://');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(b.date || '')) fail(422, 'حدّد شهر الصدور وسنته.');
     if (!s(b.title, 100)) fail(422, 'اكتب اسم العدد.');
-    const topics = (Array.isArray(b.topics) ? b.topics : []).slice(0, 60).map(t => [s(t?.[0], 60), s(t?.[1], 200), ...(+t?.[2] > 0 ? [Math.floor(+t[2])] : [])]).filter(t => t[0] && t[1]);
-    return [s(b.title, 100), b.date, b.published ? 1 : 0, pages > 0 ? pages : null, s(b.headline, 300), pdf, JSON.stringify(topics), number];
+    const topics = (Array.isArray(b.topics) ? b.topics : []).slice(0, 60).map(t => [s(t?.[0], 60), s(t?.[1], 200), ...(+t?.[2] > 0 ? [Math.floor(+t[2]), ...(/^\/(files|media)\/[\w.-]+$/.test(t[3]) ? [t[3]] : [])] : [])]).filter(t => t[0] && t[1]);
+    return [s(b.title, 100), b.date, b.published ? 1 : 0, pages > 0 ? pages : null, s(b.headline, 300), pdf, JSON.stringify(topics), Math.max(-20, Math.min(20, parseInt(b.shift, 10) || 0)), number];
   }
   // رفع الملف تدفقيًا إلى القرص، ثم استبدال النسخة السابقة بعد اكتماله والتحقق منه.
   async function uploadIssueFile(req, res, number, kind) {
@@ -178,10 +183,10 @@ export function createApp({ storage = process.env.STORAGE_DIR || path.join(ROOT,
       await pipeline(req, new Transform({ transform(c, _, cb) { (size += c.length) > max ? cb(new HttpError(413, 'الملف أكبر من المسموح.')) : cb(null, c); } }), fs.createWriteStream(tmp));
       const head = Buffer.alloc(16), fd = fs.openSync(tmp); fs.readSync(fd, head); fs.closeSync(fd);
       const ext = (kind === 'pdf' ? ['.pdf'] : ['.jpg', '.png', '.webp']).find(e => SIGNATURES[e](head))
-        || fail(422, kind === 'pdf' ? 'الملف ليس PDF.' : 'الغلاف يجب أن يكون JPG أو PNG أو WebP.');
+        || fail(422, kind === 'pdf' ? 'الملف ليس PDF.' : 'الصورة يجب أن تكون JPG أو PNG أو WebP.');
       const name = `afaq-${number}-${crypto.randomBytes(3).toString('hex')}${ext}`;
       fs.renameSync(tmp, path.join(dirs.issues, name));
-      db.prepare(`UPDATE issues SET ${kind}=? WHERE number=?`).run('/files/' + name, number);
+      if (kind !== 'photo') db.prepare(`UPDATE issues SET ${kind}=? WHERE number=?`).run('/files/' + name, number); // صورة القصة تُربط بموضوعها عند حفظ العدد
       if (row[kind]?.startsWith('/files/')) fs.rmSync(path.join(dirs.issues, path.basename(row[kind])), { force: true });
       send(res, 200, { url: '/files/' + name });
     } finally { fs.rmSync(tmp, { force: true }); }
@@ -243,10 +248,10 @@ export function createApp({ storage = process.env.STORAGE_DIR || path.join(ROOT,
       if (b.create && exists) fail(409, 'يوجد عدد بهذا الرقم.');
       const v = cleanIssue(b, n);
       if (!exists) db.prepare("INSERT INTO issues(number,cover,topics) VALUES(?,'','[]')").run(n);
-      db.prepare('UPDATE issues SET title=?,date=?,published=?,pages=?,headline=?,pdf=?,topics=? WHERE number=?').run(...v);
+      db.prepare('UPDATE issues SET title=?,date=?,published=?,pages=?,headline=?,pdf=?,topics=?,shift=? WHERE number=?').run(...v);
       return send(res, 200, { ok: true });
     }
-    if ((m = /^issues\/(\d{1,4})\/(pdf|cover)$/.exec(p)) && req.method === 'PUT') return uploadIssueFile(req, res, +m[1], m[2]);
+    if ((m = /^issues\/(\d{1,4})\/(pdf|cover|photo)$/.exec(p)) && req.method === 'PUT') return uploadIssueFile(req, res, +m[1], m[2]);
     fail(404, 'غير موجود.');
   }
 
@@ -266,9 +271,10 @@ export function createApp({ storage = process.env.STORAGE_DIR || path.join(ROOT,
         const up = within(dirs.issues, p.slice(7));
         return serveFile(req, res, fs.existsSync(up) ? up : within(path.join(ROOT, 'data/issues'), p.slice(7)));
       }
+      if (p.startsWith('/pages/')) return serveFile(req, res, within(path.join(ROOT, 'data/pages'), p.slice(7)), { 'cache-control': 'public, max-age=86400' });
       if (p.startsWith('/vendor/pdfjs/')) return serveFile(req, res, within(path.join(ROOT, 'node_modules/pdfjs-dist'), p.slice(14)), { 'cache-control': 'public, max-age=86400' });
       if (p === '/') p = '/index.html';
-      if (p === '/admin' || p === '/reader') p += '.html';
+      if (p === '/admin') p = '/admin.html';
       return serveFile(req, res, within(path.join(ROOT, 'public'), p.slice(1)));
     } catch (e) {
       if (!(e instanceof HttpError)) console.error(e);

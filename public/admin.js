@@ -50,9 +50,9 @@ function drawIssues() {
 }
 function fillIssue() {
   const i = S.issues.find(x => x.number === inum) || { number: Math.max(0, ...S.issues.map(x => x.number)) + 1, topics: [] };
-  for (const k of ['number', 'title', 'date', 'pages', 'headline', 'pdf']) $('i-' + k).value = i[k] ?? '';
+  for (const k of ['number', 'title', 'date', 'pages', 'headline', 'pdf', 'shift']) $('i-' + k).value = i[k] ?? '';
   $('i-topics').value = i.topics.map(t => t.join(' | ')).join('\n');
-  $('i-published').checked = !!i.published; $('i-number').readOnly = !!inum; $('i-pdf-file').value = $('i-cover-file').value = '';
+  $('i-published').checked = !!i.published; $('i-number').readOnly = !!inum; $('i-pdf-file').value = $('i-cover-file').value = $('i-photo-file').value = $('i-photo-page').value = '';
 }
 $('iform').onsubmit = run(async () => {
   const btn = $('i-save'), lines = $('i-topics').value.split('\n').map(l => l.trim()).filter(Boolean), bad = lines.find(l => !l.includes('|'));
@@ -60,11 +60,15 @@ $('iform').onsubmit = run(async () => {
   const number = +$('i-number').value;
   if (!Number.isInteger(number) || number < 1) throw new Error('رقم العدد غير صالح.');
   const pdf = $('i-pdf-file').files[0], cover = $('i-cover-file').files[0];
+  const photo = $('i-photo-file').files[0], topics = lines.map(l => l.split('|').map(x => x.trim())), story = photo && topics.find(t => +t[2] === +$('i-photo-page').value);
+  if (photo && !story) throw new Error('اكتب رقم صفحة موجودًا في قائمة الموضوعات لربط الصورة به.');
   btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
   try {
-    await api('issues/' + number, 'PUT', { create: !inum, title: $('i-title').value, date: $('i-date').value, pages: $('i-pages').value, headline: $('i-headline').value, pdf: $('i-pdf').value.trim(),
-      published: $('i-published').checked, topics: lines.map(l => l.split('|').map(x => x.trim())) });
+    const save = create => api('issues/' + number, 'PUT', { create, title: $('i-title').value, date: $('i-date').value, pages: $('i-pages').value, headline: $('i-headline').value, pdf: $('i-pdf').value.trim(), shift: $('i-shift').value,
+      published: $('i-published').checked, topics });
+    await save(!inum);
     inum = number;
+    if (photo) { story[3] = (await api(`issues/${number}/photo`, 'PUT', photo)).url; await save(false); }
     if (pdf) await api(`issues/${number}/pdf`, 'PUT', pdf);
     if (cover) await api(`issues/${number}/cover`, 'PUT', cover);
   } finally { btn.disabled = false; btn.textContent = 'حفظ العدد'; }

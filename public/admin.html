@@ -19,9 +19,9 @@ textarea.s{min-height:90px}.del{color:var(--red)}
 </style>
 </head>
 <body>
-<header><div class="wrap"><a class="logo" href="/">آفاق</a><nav id="nav" hidden><button data-v="inbox">المساهمات</button><button data-v="issues">الأعداد</button><button id="logout">خروج</button></nav></div></header>
+<header><div class="wrap"><a class="logo" href="/">آفاق</a><nav id="nav" hidden><button data-v="inbox">المساهمات</button><button data-v="issues">الأعداد</button><a href="/">عرض الموقع</a><button id="logout">خروج</button></nav></div></header>
 <main>
-<form class="card" id="login"><h1 style="font-size:28px">لوحة التحرير</h1><label><b>كلمة المرور</b><input id="pw" type="password" autocomplete="current-password" required></label><button class="btn">دخول</button></form>
+<form class="card" id="login"><h1 style="font-size:28px">لوحة التحرير</h1><p>لإدارة الأعداد ومراجعة مساهمات القراء.</p><label><b>كلمة المرور</b><input id="pw" type="password" autocomplete="current-password" required></label><button class="btn">دخول</button></form>
 <p class="err" id="err" role="alert"></p><p id="ok" role="status"></p>
 <section id="inbox" hidden>
   <div class="row"><label><b>الحالة</b><select id="status"></select></label><label><b>بحث</b><input id="find" type="search"></label><a class="btn line" href="/api/admin/export.csv">تصدير CSV</a></div>
@@ -32,10 +32,12 @@ textarea.s{min-height:90px}.del{color:var(--red)}
   <div class="split"><div class="list" id="ilist"></div><form class="panel" id="iform">
     <div class="two"><label><b>رقم العدد</b><input id="i-number" inputmode="numeric" required></label><label><b>اسم العدد</b><input id="i-title" required placeholder="العدد السابع"></label>
     <label><b>شهر الصدور</b><input id="i-date" type="month" required placeholder="2027-03"></label><label><b>عدد الصفحات</b><input id="i-pages" inputmode="numeric"></label></div>
+    <label><b>فرق الترقيم</b><span class="hint">إذا كانت الصفحة المطبوعة 6 هي الصفحة 8 من بداية الملف (مع الغلاف) فاكتب 2. وإن تطابقا فاكتب 0.</span><input id="i-shift" inputmode="numeric"></label>
     <label><b>العنوان الرئيس</b><input id="i-headline"></label>
-    <label><b>الموضوعات</b><span class="hint">سطر لكل موضوع، بصيغة: التصنيف | الموضوع | رقم الصفحة (اختياري)</span><textarea id="i-topics"></textarea></label>
+    <label><b>الموضوعات</b><span class="hint">سطر لكل موضوع، بصيغة: التصنيف | الموضوع | رقم الصفحة | رابط الصورة (الأخيران اختياريان)</span><textarea id="i-topics"></textarea></label>
     <label><b>رابط PDF خارجي</b><span class="hint">اتركه فارغًا إذا رفعت الملف هنا.</span><input id="i-pdf" dir="ltr"></label>
     <div class="two"><label><b>رفع ملف العدد (PDF)</b><input id="i-pdf-file" type="file" accept=".pdf"></label><label><b>رفع الغلاف (JPG أو PNG)</b><input id="i-cover-file" type="file" accept=".jpg,.jpeg,.png,.webp"></label></div>
+    <div class="two"><label><b>صورة لقصة مختارة</b><span class="hint">يظهر الموضوع بصورته في الصفحة الأولى.</span><input id="i-photo-file" type="file" accept=".jpg,.jpeg,.png,.webp"></label><label><b>رقم صفحة هذه القصة</b><span class="hint">كما كتبته في قائمة الموضوعات.</span><input id="i-photo-page" inputmode="numeric"></label></div>
     <label class="check"><input id="i-published" type="checkbox"><span>منشور في الموقع</span></label>
     <div><button class="btn" id="i-save">حفظ العدد</button></div></form></div>
 </section>
