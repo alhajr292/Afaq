@@ -16,7 +16,7 @@ const TYPES = ['مقال رأي', 'دراسة أو بحث', 'موهبة جامع
 const RELATIONS = ['طالب أو طالبة', 'خريج أو خريجة', 'أكاديمي أو باحث', 'موظف', 'قارئ من المجتمع'];
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.xml': 'application/xml; charset=utf-8',
   '.woff2': 'font/woff2', '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
   '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8',
 };
@@ -263,6 +263,7 @@ export function createApp({ storage = process.env.STORAGE_DIR || path.join(ROOT,
     try {
       let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { fail(400, 'رابط غير صالح.'); }
       if (p.includes('\0')) fail(400, 'رابط غير صالح.');
+      if (p === '/healthz') { db.prepare('SELECT 1').get(); return send(res, 200, { ok: true }); }
       if (p.startsWith('/api/admin/')) return await admin(req, res, p.slice(11));
       if (p === '/api/contributions' && req.method === 'POST') return await contribute(req, res);
       if (req.method !== 'GET' && req.method !== 'HEAD') fail(405, 'طلب غير مدعوم.');
@@ -284,14 +285,17 @@ export function createApp({ storage = process.env.STORAGE_DIR || path.join(ROOT,
       if (early) req.resume();
     }
   });
+  server.requestTimeout = 45 * 60_000; // رفع عدد كبير على اتصال بطيء يتجاوز الدقائق الخمس الافتراضية
   server.on('close', () => db.close());
   return server;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = process.env.PORT || 3000;
-  createApp().listen(port, () => {
+  const server = createApp().listen(port, () => {
     console.log(`مجلة آفاق تعمل على http://localhost:${port}`);
     if (!process.env.ADMIN_PASSWORD) console.warn('تنبيه: لوحة التحرير معطّلة حتى تُضبط ADMIN_PASSWORD.');
   });
+  // إيقاف نظيف عند تحديث الحاوية: تكتمل الطلبات الجارية ثم تُغلق قاعدة البيانات
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); setTimeout(() => process.exit(1), 9000).unref(); });
 }

@@ -1,5 +1,9 @@
 node_modules
 storage
+backups
 .git
 .env
 preview.html
+test
+deploy
+compose.yaml

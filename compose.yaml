@@ -1,0 +1,27 @@
+# تشغيل الموقع كاملًا على خادم واحد: docker compose up -d --build
+services:
+  site:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?اضبط ADMIN_PASSWORD في ملف .env}
+      TRUST_PROXY: "1"
+    volumes: [data:/data, backups:/backups]
+  backup: # نسخة احتياطية يومية، ويُحفظ آخر 14 نسخة
+    build: .
+    restart: unless-stopped
+    init: true
+    healthcheck: { disable: true }
+    depends_on: { site: { condition: service_healthy } }
+    command: sh -c "while true; do node scripts/backup.js; sleep 86400; done"
+    volumes: [data:/data, backups:/backups]
+  proxy: # شهادة HTTPS تصدر وتتجدد تلقائيًا
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: { site: { condition: service_healthy } }
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-afaq.utas.edu.om}
+    ports: ["80:80", "443:443"]
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", caddy:/data]
+volumes: { data: {}, backups: {}, caddy: {} }

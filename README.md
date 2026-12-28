@@ -13,12 +13,7 @@ ADMIN_PASSWORD='كلمة مرور قوية' npm start
 
 الموقع: `http://localhost:3000`، ولوحة التحرير: `http://localhost:3000/admin`.
 
-أو باستخدام Docker:
-
-```bash
-docker build -t afaq .
-docker run -p 3000:3000 -v afaq-data:/data -e ADMIN_PASSWORD='كلمة مرور قوية' afaq
-```
+للنشر على الخادم بنطاق `afaq.utas.edu.om` مع HTTPS ونسخ احتياطي يومي، اتبع [دليل النشر](deploy/README.md).
 
 | المتغير | الغرض |
 |---|---|

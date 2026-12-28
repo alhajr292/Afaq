@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { execFileSync } from 'node:child_process';
 import { createApp } from '../server.js';
 
 async function boot(t, password = 'سر-التحرير') {
@@ -89,4 +91,21 @@ test('استبدال ملف العدد يوقف صور صفحاته القديم
   const after = await get();
   assert.deepEqual(after.topics, [['آراء', 'مقال', 6, url], ['آراء', 'آخر', 8]]); assert.equal(after.shift, 2);
   assert.equal((await call(url)).status, 200);
+});
+test('ملفات النشر: الفحص الصحي وخريطة الموقع وصورة المشاركة', async t => {
+  const { call } = await boot(t);
+  assert.deepEqual(await (await call('/healthz')).json(), { ok: true });
+  for (const p of ['/robots.txt', '/sitemap.xml', '/icon.svg', '/og.jpg']) assert.equal((await call(p)).status, 200);
+});
+test('النسخة الاحتياطية تُستعاد كاملة، وتُحذف القديمة', async t => {
+  const { call, storage } = await boot(t);
+  const { ref } = await (await call('/api/contributions', form({}, [['مقال.pdf', '%PDF-1.7 x']]))).json();
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'afaq-b-')), back = fs.mkdtempSync(path.join(os.tmpdir(), 'afaq-r-'));
+  t.after(() => { for (const d of [out, back]) fs.rmSync(d, { recursive: true, force: true }); });
+  fs.writeFileSync(path.join(out, 'afaq-2020-01-01T000000.tar.gz'), '');
+  const file = execFileSync(process.execPath, ['--no-warnings', 'scripts/backup.js', out, '1'], { env: { ...process.env, STORAGE_DIR: storage }, encoding: 'utf8' }).trim();
+  assert.deepEqual(fs.readdirSync(out), [path.basename(file)]);
+  execFileSync('tar', ['-xzf', file, '-C', back]);
+  const db = new DatabaseSync(path.join(back, 'afaq.db')), row = db.prepare('SELECT ref FROM contributions').get(); db.close();
+  assert.equal(row.ref, ref); assert.equal(fs.readdirSync(path.join(back, 'contributions')).length, 1);
 });
