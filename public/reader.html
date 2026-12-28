@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>قارئ آفاق</title><link rel="stylesheet" href="site.css">
+<style>
+html,body{height:100%}body{display:flex;flex-direction:column;background:var(--deep);color:#fff}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 16px;background:var(--navy)}
+.bar h1{font-size:17px;color:#fff;margin-inline-end:auto}.bar a{color:var(--sand)}
+.bar button{min-width:44px;min-height:44px;border:1px solid #6a6cb5;border-radius:6px;background:none;color:#fff;padding:4px 12px}
+.bar button:hover{background:#ffffff1a}.bar button:disabled{opacity:.4}
+.bar label{display:flex;align-items:center;gap:8px}.bar input:not([type=file]){width:64px;min-height:44px;text-align:center;background:#fff;color:var(--ink);padding:4px}
+#stage{flex:1;min-height:0;overflow:auto;display:flex;padding:16px}
+#pages{display:flex;margin:auto;box-shadow:0 20px 50px #0008}canvas{display:block;background:#fff;flex:none}
+#msg{margin:auto;text-align:center;font-size:18px;padding:24px}
+@media(max-width:700px){.bar{gap:6px 8px;padding:6px 10px}.bar h1{flex:1 0 60%;font-size:15px}.bar #full,.bar #name~label #of{display:none}.bar button{padding:4px 9px;font-size:14px}.bar input:not([type=file]){width:48px}}
+</style>
+</head>
+<body>
+<div class="bar"><h1 id="name">آفاق</h1><a id="back" href="/#archive">كل الأعداد</a>
+<button id="prev">السابق</button><label>صفحة <input id="num" inputmode="numeric" value="1"><span id="of"></span></label><button id="next">التالي</button>
+<button id="out" aria-label="تصغير">−</button><button id="in" aria-label="تكبير">+</button><button id="en">القسم الإنجليزي</button><button id="full">ملء الشاشة</button></div>
+<div id="stage" tabindex="0"><p id="msg" role="status">جارٍ فتح العدد…</p><div id="pages" hidden></div></div>
+<script type="module" src="reader.js"></script>
+</body>
+</html>

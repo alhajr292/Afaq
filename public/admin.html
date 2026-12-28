@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>لوحة تحرير آفاق</title><link rel="stylesheet" href="site.css">
+<style>
+main{padding:28px max(4vw,16px) 80px;max-width:1320px;margin:auto}
+header button{border:0;background:none;color:#fff;min-height:44px;padding:8px 14px;border-radius:6px}header button:hover{background:#ffffff1a}header [aria-pressed=true]{background:#ffffff26}
+#login{max-width:420px;margin:8vh auto}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;align-items:start}
+.list{display:grid;gap:8px}.list button{width:100%;text-align:start;background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 16px}
+.list [aria-current=true]{border-color:var(--teal);box-shadow:0 0 0 1px var(--teal)}.list small{display:block;color:var(--soft);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:20px}.row label{flex:0 1 240px}
+.panel{background:#fff;border-radius:8px;padding:clamp(18px,3vw,32px);display:grid;gap:18px}
+.panel dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 20px;margin:0}.panel dt{color:var(--soft)}.panel dd{margin:0;overflow-wrap:anywhere}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;border-block:1px solid var(--line);padding-block:16px;max-height:60vh;overflow:auto}
+textarea.s{min-height:90px}.del{color:var(--red)}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="logo" href="/">آفاق</a><nav id="nav" hidden><button data-v="inbox">المساهمات</button><button data-v="issues">الأعداد</button><button id="logout">خروج</button></nav></div></header>
+<main>
+<form class="card" id="login"><h1 style="font-size:28px">لوحة التحرير</h1><label><b>كلمة المرور</b><input id="pw" type="password" autocomplete="current-password" required></label><button class="btn">دخول</button></form>
+<p class="err" id="err" role="alert"></p><p id="ok" role="status"></p>
+<section id="inbox" hidden>
+  <div class="row"><label><b>الحالة</b><select id="status"></select></label><label><b>بحث</b><input id="find" type="search"></label><a class="btn line" href="/api/admin/export.csv">تصدير CSV</a></div>
+  <div class="split"><div class="list" id="clist"></div><div class="panel" id="cview"></div></div>
+</section>
+<section id="issues" hidden>
+  <div class="row"><button class="btn" id="add">إضافة عدد</button></div>
+  <div class="split"><div class="list" id="ilist"></div><form class="panel" id="iform">
+    <div class="two"><label><b>رقم العدد</b><input id="i-number" inputmode="numeric" required></label><label><b>اسم العدد</b><input id="i-title" required placeholder="العدد السابع"></label>
+    <label><b>شهر الصدور</b><input id="i-date" type="month" required placeholder="2027-03"></label><label><b>عدد الصفحات</b><input id="i-pages" inputmode="numeric"></label></div>
+    <label><b>العنوان الرئيس</b><input id="i-headline"></label>
+    <label><b>الموضوعات</b><span class="hint">سطر لكل موضوع، بصيغة: التصنيف | الموضوع | رقم الصفحة (اختياري)</span><textarea id="i-topics"></textarea></label>
+    <label><b>رابط PDF خارجي</b><span class="hint">اتركه فارغًا إذا رفعت الملف هنا.</span><input id="i-pdf" dir="ltr"></label>
+    <div class="two"><label><b>رفع ملف العدد (PDF)</b><input id="i-pdf-file" type="file" accept=".pdf"></label><label><b>رفع الغلاف (JPG أو PNG)</b><input id="i-cover-file" type="file" accept=".jpg,.jpeg,.png,.webp"></label></div>
+    <label class="check"><input id="i-published" type="checkbox"><span>منشور في الموقع</span></label>
+    <div><button class="btn" id="i-save">حفظ العدد</button></div></form></div>
+</section>
+</main>
+<script type="module" src="admin.js"></script>
+</body>
+</html>

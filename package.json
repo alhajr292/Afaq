@@ -1,0 +1,18 @@
+{
+  "name": "afaq-magazine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "موقع مجلة آفاق: أرشيف الأعداد واستقبال مساهمات القراء",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "preview": "node scripts/build-preview.js"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  }
+}
