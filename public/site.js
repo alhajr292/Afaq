@@ -3,7 +3,7 @@ import { openBook, closeBook } from './book.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const PREVIEW = window.AFAQ_PREVIEW; // نسخة المعاينة تعمل من ملف واحد دون خادم
+const PREVIEW = window.AFAQ_PREVIEW; // نسخة المراجعة تعمل من ملفات ثابتة دون خادم
 const MAX = 24 * 1024 * 1024;
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const when = d => { const [y, m] = d.split('-'); return `${MONTHS[m - 1]} ${y}`; };
@@ -13,8 +13,8 @@ const norm = s => String(s).toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').
 
 let issues = [], theme = '', all = false, active = 0;
 
-const src = u => PREVIEW?.files[u] || u;
-const pageUrl = (i, n, small) => PREVIEW ? src(`/pages/${i.number}/${n}.webp`) : `/pages/${i.number}/${small ? 't/' : ''}${n}.webp`;
+const src = u => PREVIEW ? PREVIEW.src(u) : u;
+const pageUrl = (i, n, small) => PREVIEW ? PREVIEW.thumb(i.number, n) : `/pages/${i.number}/${small ? 't/' : ''}${n}.webp`;
 const cover = i => `<span class="cover ${i.cover ? '' : 'gen'}">${i.cover ? `<img src="${esc(src(i.cover))}" alt="غلاف ${esc(i.title)}" draggable="false">`
   : `${scene(i.number)}${MAST}<i>${esc(i.headline)}</i><span><span>${esc(i.title)}</span><span>${when(i.date)}</span></span>`}</span>`;
 // يُفتح في القارئ كل عدد له صفحات جاهزة أو ملف PDF على هذا الموقع؛ وما عداه يُفتح رابطه الخارجي
@@ -102,22 +102,23 @@ function route() {
   if (read && i && readable(i)) {
     const from = shown !== null; // هل جاء القارئ من صفحة في الموقع أم من رابط مباشر
     inBook = i.number;
-    openBook(i, +read[2] || 1, { url: (n, small) => pageUrl(i, n, small),
+    openBook(i, +read[2] || 1, { url: (n, small) => PREVIEW ? PREVIEW.page(i.number, n, small) : pageUrl(i, n, small),
       onPage: p => history.replaceState(history.state, '', `#read-${i.number}-${p}`),
       onExit: () => { if (from) history.back(); else location.hash = `issue-${i.number}`; } });
     document.title = `${i.title} | مجلة آفاق`;
     if (shown === null) paintPage(i); // فُتح الرابط مباشرة على القارئ
     return;
   }
-  const back = inBook !== null; closeBook(); inBook = null;
-  if (back && (shown || 0) === (i?.number || 0)) return; // عودة من القارئ إلى المكان نفسه
-  paintPage(i);
-  if (!i && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
+  const page = location.hash === '#privacy' ? 'privacy' : i ? i.number : 0, back = inBook !== null; closeBook(); inBook = null;
+  if (back && (shown || 0) === page) return; // عودة من القارئ إلى المكان نفسه
+  paintPage(i, page === 'privacy');
+  if (!page && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });
 }
-function paintPage(i) {
-  shown = i ? i.number : 0;
-  $('home').hidden = !!i; $('issue').hidden = !i;
-  document.title = i ? `${i.title} | مجلة آفاق` : 'مجلة آفاق';
+function paintPage(i, privacy = false) {
+  shown = privacy ? 'privacy' : i ? i.number : 0;
+  $('home').hidden = !!i || privacy; $('issue').hidden = !i; $('privacy').hidden = !privacy;
+  document.title = privacy ? 'الخصوصية | مجلة آفاق' : i ? `${i.title} | مجلة آفاق` : 'مجلة آفاق';
+  if (privacy) { scrollTo({ top: 0, behavior: 'instant' }); $('privacy').focus({ preventScroll: true }); }
   if (i) { showIssue(i); scrollTo({ top: 0, behavior: 'instant' }); if (!inBook) $('issue').focus({ preventScroll: true }); }
 }
 
@@ -128,7 +129,7 @@ async function start() {
     if (!issues.length) throw 1;
   } catch (e) {
     for (const id of ['top', 'stories', 'archive', 'index']) $(id).hidden = true;
-    $('failed').hidden = false; $('failed').textContent = e === 1 ? 'لم يُنشر أي عدد بعد.' : 'تعذّر تحميل الأعداد. حدّث الصفحة وأعد المحاولة.'; return;
+    $('failed').hidden = false; $('failed').textContent = e === 1 ? 'لم يُنشر أي عدد بعد.' : 'تعذّر تحميل الأعداد. حدّث الصفحة وأعد المحاولة.'; route(); addEventListener('hashchange', route); return;
   }
   const themes = [...new Set(issues.flatMap(i => i.topics.map(t => t[0])))];
   $('chips').innerHTML = ['', ...themes].map(t => `<button type="button" data-t="${esc(t)}">${esc(t || 'كل الموضوعات')}</button>`).join('');
@@ -179,7 +180,7 @@ form.onsubmit = async e => {
     : !v('relation') ? ['relation', 'اختر صفتك.'] : !form.elements.consent.checked ? ['consent', 'يلزم الإقرار بملكية المادة قبل الإرسال.'] : null;
   $('err').textContent = bad?.[1] || '';
   if (bad) return form.elements[bad[0]].focus();
-  if (PREVIEW) { $('err').textContent = 'هذه نسخة معاينة، ولم يُرسل شيء. يعمل الإرسال عند تشغيل الموقع على الخادم.'; return; }
+  if (PREVIEW) { $('err').textContent = 'هذه نسخة مراجعة، ولم يُرسل شيء. يعمل الإرسال عند تشغيل الموقع على الخادم.'; return; }
   const body = new FormData(form);
   for (const f of files) body.append('files', f);
   const btn = $('submit'); btn.disabled = true; btn.textContent = 'جارٍ الإرسال…';

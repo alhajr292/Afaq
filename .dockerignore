@@ -3,7 +3,7 @@ storage
 backups
 .git
 .env
-preview.html
+preview
 test
 deploy
 compose.yaml

@@ -129,6 +129,11 @@ fieldset{border:0;margin:0;padding:0}
 .note{background:#ffeeda;border-radius:6px;padding:12px 16px}
 .turn{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--line);padding-top:16px}
 
+#privacy .wrap{max-width:800px;font-size:18px;line-height:1.95}#privacy h1{font-size:clamp(34px,5vw,54px)}#privacy h2{font-size:clamp(22px,2.6vw,28px);margin:44px 0 10px}#privacy p+p{margin-top:12px}
+#privacy .intro{font-size:clamp(19px,2vw,22px);margin-top:14px;color:var(--soft)}#privacy dl{margin:0 0 14px;display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr)}#privacy dt,#privacy dd{margin:0;padding:12px 0;border-top:1px solid var(--line)}#privacy dt{font-weight:600;color:var(--navy)}#privacy .hint{margin:36px 0 22px}
+@media(max-width:700px){#privacy dl{grid-template-columns:104px minmax(0,1fr)}#privacy dt{font-size:16px}}
+.review{background:var(--sand);color:var(--deep);padding:8px max(5vw,16px);font-size:15px;line-height:1.6;text-align:center}
+
 footer{background:var(--deep);color:#cfd0ea;padding:48px max(5vw,16px)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:24px 60px;justify-content:space-between;align-items:end}
 footer strong{display:block;font-size:44px;line-height:1.5;color:#fff}footer a{color:var(--sand)}

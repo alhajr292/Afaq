@@ -25,7 +25,7 @@ async function pdfSource(url, progress) {
     } };
 }
 function imageSource(count, url) {
-  const load = async (n, small) => { const i = new Image(); i.src = url(n, small); await i.decode(); return i; };
+  const load = async (n, small) => { const i = new Image(); i.src = await url(n, small); await i.decode(); return i; };
   return { count, size: async n => { const i = await load(n, true); return [i.naturalWidth, i.naturalHeight]; }, destroy() {}, draw: (n, h) => load(n, h < 400) };
 }
 
