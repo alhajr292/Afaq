@@ -13,7 +13,7 @@
 ## التشغيل
 
 ```bash
-git clone --branch claude/brave-tesla-7jaj4a https://github.com/alhajr292/Afaq.git afaq
+git clone https://github.com/alhajr292/Afaq.git afaq
 cd afaq
 cp .env.example .env
 nano .env              # اكتب ADMIN_PASSWORD
